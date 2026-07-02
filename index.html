@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>德荣帝景 23-3 · 3D 户型设计方案</title>
+<style>
+  :root{
+    --bg:#101418; --panel:rgba(22,26,32,.88); --panel-border:rgba(255,255,255,.08);
+    --txt:#e8eaed; --txt-dim:#9aa3ad; --accent:#d8b06a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:var(--txt)}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+
+  /* ---------- 左侧主面板 ---------- */
+  #panel{
+    position:fixed;top:16px;left:16px;width:308px;max-height:calc(100% - 32px);
+    overflow-y:auto;background:var(--panel);backdrop-filter:blur(14px);
+    border:1px solid var(--panel-border);border-radius:16px;padding:18px 18px 16px;z-index:10;
+  }
+  #panel::-webkit-scrollbar{width:4px}
+  #panel::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
+  #panel h1{font-size:17px;font-weight:600;letter-spacing:.5px}
+  #panel .sub{font-size:11.5px;color:var(--txt-dim);margin:6px 0 14px;line-height:1.6}
+  .section-title{font-size:11px;color:var(--txt-dim);letter-spacing:2px;margin:14px 0 8px}
+
+  .scheme-card{
+    display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    background:rgba(255,255,255,.04);border:1px solid transparent;border-radius:12px;
+    padding:10px 12px;margin-bottom:8px;cursor:pointer;color:var(--txt);
+    transition:all .18s ease;
+  }
+  .scheme-card:hover{background:rgba(255,255,255,.08)}
+  .scheme-card.active{border-color:var(--accent);background:rgba(216,176,106,.10)}
+  .scheme-card .dots{display:flex;flex-direction:column;gap:3px;flex:none}
+  .scheme-card .dots i{width:10px;height:10px;border-radius:50%;display:block;border:1px solid rgba(0,0,0,.2)}
+  .scheme-card .name{font-size:14px;font-weight:600}
+  .scheme-card .tag{font-size:11px;color:var(--txt-dim);margin-top:2px}
+  .scheme-card .letter{margin-left:auto;font-size:18px;font-weight:700;color:rgba(255,255,255,.14)}
+  .scheme-card.active .letter{color:var(--accent)}
+
+  #desc{font-size:12px;line-height:1.75;color:#cfd5db;background:rgba(255,255,255,.04);
+    border-radius:12px;padding:12px 13px}
+  #desc b{color:var(--accent)}
+  #swatches{display:flex;gap:6px;margin-top:10px}
+  #swatches i{flex:1;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.25)}
+
+  /* ---------- 右上工具条 ---------- */
+  #tools{position:fixed;top:16px;right:16px;display:flex;flex-direction:column;gap:8px;z-index:10;align-items:flex-end}
+  .tool-row{display:flex;gap:8px}
+  .btn{
+    background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--panel-border);
+    color:var(--txt);font-size:12px;padding:8px 13px;border-radius:10px;cursor:pointer;
+    transition:all .15s ease;white-space:nowrap;
+  }
+  .btn:hover{background:rgba(255,255,255,.10)}
+  .btn.on{border-color:var(--accent);color:var(--accent)}
+
+  /* ---------- 底部提示 ---------- */
+  #hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
+    font-size:11.5px;color:var(--txt-dim);background:var(--panel);border:1px solid var(--panel-border);
+    padding:7px 16px;border-radius:20px;z-index:10;backdrop-filter:blur(14px);white-space:nowrap}
+
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:var(--bg);z-index:99;text-align:center;line-height:2;font-size:14px;color:var(--txt-dim)}
+
+  @media (max-width:760px){
+    #panel{width:calc(100% - 24px);left:12px;top:auto;bottom:12px;max-height:44%}
+    #tools{top:12px;right:12px}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="panel">
+  <h1>🏠 德荣帝景 · 3D 户型设计</h1>
+  <div class="sub">两室两厅一厨一卫 · 双阳台 · 层高 2.8m<br>主卧 14.07㎡ / 次卧 13.64㎡ / 起居室 36.37㎡</div>
+  <div class="section-title">设 计 方 案</div>
+  <div id="schemes"></div>
+  <div class="section-title">方 案 说 明</div>
+  <div id="desc"></div>
+  <div id="swatches"></div>
+</div>
+
+<div id="tools">
+  <div class="tool-row">
+    <button class="btn" id="v-axo">轴测视角</button>
+    <button class="btn" id="v-top">鸟瞰俯视</button>
+    <button class="btn" id="v-walk">进门视角</button>
+  </div>
+  <div class="tool-row">
+    <button class="btn on" id="t-label">房间标签</button>
+    <button class="btn on" id="t-furn">家具</button>
+    <button class="btn" id="t-rot">自动旋转</button>
+  </div>
+</div>
+
+<div id="hint">🖱️ 左键拖拽旋转 · 滚轮缩放 · 右键平移 · 点左侧卡片切换方案</div>
+<div id="err"><div>⚠️ 3D 引擎加载失败<br>请检查网络连接后刷新页面（需要联网加载 Three.js）</div></div>
+
+<script type="module">
+/* ================= 加载 Three.js（双 CDN 容错） ================= */
+async function loadThree(){
+  const urls=[
+    'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js',
+    'https://unpkg.com/three@0.164.1/build/three.module.js'
+  ];
+  for(const u of urls){ try{ return await import(u); }catch(e){/* 尝试下一个 */} }
+  document.getElementById('err').style.display='flex';
+  throw new Error('Three.js load failed');
+}
+const THREE = await loadThree();
+
+/* ================= 基础常量（单位：米，源自 2D 图尺寸链） ================= */
+const H = 2.8;            // 层高
+const TE = 0.24, TI = 0.12; // 外墙 / 内墙厚
+// 关键轴线
+const X = { w:0, bath:1.9, mid:3.55, kit:7.35, e:9.05 };
+const Z = { n:0, balcN:1.08, m1:4.064, kitS:4.79, bathS:5.97, m2:7.214, m3:11.286, s:12.425 };
+const CENTER = new THREE.Vector3(4.5, 0, 6.2);
+
+/* ================= 四套设计方案 ================= */
+const SCHEMES = [
+  {
+    key:'A', name:'现代简约', tag:'高级灰 · 浅橡木 · 干净利落',
+    desc:'以<b>浅橡木地板 + 高级灰</b>为基调，黑色细框点缀，线条干净克制。客厅灰蓝布艺沙发配暖白墙面，耐看不过时，好打理，适合上班族小家庭。<b>次卧做标准卧室</b>，兼顾客人留宿。',
+    secondRoom:'bedroom',
+    p:{
+      wall:'#f2f3f5', wallAccent:'#d9dde2', floor:'#c9a876', floorDark:'#b3905c',
+      tile:'#e8e7e3', tileLine:'#d3d1cb', bathTile:'#dfe3e6', bathLine:'#c6ccd1',
+      sofa:'#8a93a3', cushion:'#d9d2c5', bedFrame:'#b0885f', bedding:'#e9e5dd', blanket:'#96a2b4', pillow:'#c3ccd6',
+      wardrobe:'#eceff1', kcab:'#3f4750', counter:'#e8e6e0', table:'#a97e50', chair:'#3c4148',
+      curtain:'#d3d8de', rug:'#dcd7cc', accent:'#2f3640', shelf:'#b0885f'
+    }
+  },
+  {
+    key:'B', name:'奶油原木 · 定制版', tag:'四口之家 · 办公+学习 · 全屋收纳',
+    desc:'<b>主卧 3 米拼接大床</b>（1.8m+1.2m）全家同睡，东墙 2.9 米推拉门大衣柜；<b>次卧改家庭书房</b>：爸妈双人办公长桌 + 8 岁学习桌；客厅北窗<b>亲子玩具角</b>（3 岁半），悬浮电视柜下停<b>扫地机器人</b>；<b>西门子对开门冰箱</b>放餐区紧邻厨房门；南阳台<b>家政区</b>：洗衣机+台面+洗地机高柜+晾晒；玄关/走廊/餐边全部做到顶收纳柜。',
+    secondRoom:'kids', custom:true,
+    p:{
+      wall:'#f7f2e9', wallAccent:'#f0e5d4', floor:'#d9bb90', floorDark:'#c5a577',
+      tile:'#ede8dd', tileLine:'#dcd5c6', bathTile:'#e9e3d6', bathLine:'#d7cfbf',
+      sofa:'#e5dac6', cushion:'#c9a87e', bedFrame:'#c89b6a', bedding:'#f4ecdc', blanket:'#dcc09a', pillow:'#e6d2b2',
+      wardrobe:'#f1e9db', kcab:'#e7d9c3', counter:'#f1ede3', table:'#c89b6a', chair:'#ba8e5f',
+      curtain:'#f0e7d5', rug:'#e7ddc9', accent:'#b7773f', shelf:'#c89b6a'
+    }
+  },
+  {
+    key:'C', name:'墨绿轻奢', tag:'丝绒墨绿 · 金属铜 · 精致质感',
+    desc:'<b>墨绿丝绒沙发 + 黄铜金属 + 大理石纹地砖</b>，深色电视墙压住气场，精致有格调，适合喜欢质感与仪式感的你。<b>次卧做客卧</b>，配单人扶手椅，招待朋友有面子。',
+    secondRoom:'guest',
+    p:{
+      wall:'#edebe6', wallAccent:'#2e3d38', floor:'#e7e2d8', floorDark:'#d8d2c5',
+      tile:'#e2ddd3', tileLine:'#cfc9bc', bathTile:'#d8d5cc', bathLine:'#c2beb2',
+      sofa:'#274e43', cushion:'#c9a35b', bedFrame:'#5c4632', bedding:'#eae5dc', blanket:'#33544a', pillow:'#c9a35b',
+      wardrobe:'#4a3b2d', kcab:'#33413c', counter:'#dad5cb', table:'#4f3a28', chair:'#2c4c42',
+      curtain:'#b8ad95', rug:'#cfc6b4', accent:'#c9a35b', shelf:'#5c4632',
+      floorWood:false, marble:true
+    }
+  },
+  {
+    key:'D', name:'雅致新中式', tag:'胡桃木 · 米白 · 东方意境',
+    desc:'<b>胡桃木 + 米白 + 一抹朱砂红</b>，布局对称端正，留白有度，安静大气，越住越有味道，长辈来了也喜欢。<b>次卧做书房</b>，整墙书架配大书桌，窗边看书晒太阳。',
+    secondRoom:'study',
+    p:{
+      wall:'#f3efe7', wallAccent:'#ded5c4', floor:'#9d6f45', floorDark:'#875c37',
+      tile:'#e3ddd2', tileLine:'#d1cabb', bathTile:'#ddd8cc', bathLine:'#c8c2b3',
+      sofa:'#dccfb6', cushion:'#7e2f24', bedFrame:'#6b4a2f', bedding:'#f0e9db', blanket:'#a8b5a0', pillow:'#7e2f24',
+      wardrobe:'#6b4a2f', kcab:'#5a4632', counter:'#e9e3d7', table:'#6b4a2f', chair:'#6b4a2f',
+      curtain:'#e6ddc9', rug:'#d6cab2', accent:'#7e2f24', shelf:'#6b4a2f'
+    }
+  }
+];
+
+/* ================= 渲染器 / 场景 / 相机 ================= */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#181d23');
+scene.fog = new THREE.Fog('#181d23', 40, 90);
+
+const camera = new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.1, 200);
+
+/* 灯光 */
+scene.add(new THREE.HemisphereLight('#ffffff', '#8b93a0', 0.75));
+const sun = new THREE.DirectionalLight('#fff4e0', 1.6);
+sun.position.set(14, 20, -4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -12; sun.shadow.camera.right = 12;
+sun.shadow.camera.top = 12;  sun.shadow.camera.bottom = -12;
+sun.shadow.camera.far = 60;
+sun.shadow.bias = -0.0004;
+sun.target.position.copy(CENTER);
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight('#cfd8ff', 0.35);
+fill.position.set(-10, 12, 14);
+scene.add(fill);
+const warm = new THREE.PointLight('#ffdcae', 18, 14, 2);
+warm.position.set(5.4, 2.4, 2.6);
+scene.add(warm);
+
+/* 室外地坪 */
+{
+  const g = new THREE.Mesh(
+    new THREE.CircleGeometry(60, 48),
+    new THREE.MeshStandardMaterial({color:'#232a32', roughness:1})
+  );
+  g.rotation.x = -Math.PI/2; g.position.set(4.5, -0.12, 6.2);
+  g.receiveShadow = true;
+  scene.add(g);
+}
+
+/* ================= 轻量轨道控制器（自实现，免插件依赖） ================= */
+class SimpleOrbit {
+  constructor(cam, dom){
+    this.cam = cam; this.dom = dom;
+    this.target = CENTER.clone(); this._target = CENTER.clone();
+    this.theta = 0.72; this.phi = 0.95; this.radius = 17;
+    this._theta = this.theta; this._phi = this.phi; this._radius = this.radius;
+    this.autoRotate = false;
+    this._drag = null; this._touches = new Map();
+    dom.addEventListener('contextmenu', e=>e.preventDefault());
+    dom.addEventListener('pointerdown', e=>{
+      dom.setPointerCapture(e.pointerId);
+      this._touches.set(e.pointerId, {x:e.clientX, y:e.clientY, btn:e.button});
+    });
+    dom.addEventListener('pointermove', e=>{
+      const t = this._touches.get(e.pointerId); if(!t) return;
+      const dx = e.clientX - t.x, dy = e.clientY - t.y;
+      if(this._touches.size === 2){
+        const pts = [...this._touches.values()];
+        const other = pts.find(p=>p!==t);
+        const distBefore = Math.hypot(t.x-other.x, t.y-other.y);
+        t.x = e.clientX; t.y = e.clientY;
+        const distAfter = Math.hypot(t.x-other.x, t.y-other.y);
+        this.radius = clamp(this.radius * (distBefore/Math.max(distAfter,1)), 3, 45);
+        this._pan(dx*0.5, dy*0.5);
+        return;
+      }
+      t.x = e.clientX; t.y = e.clientY;
+      if(t.btn === 2 || e.shiftKey){ this._pan(dx, dy); }
+      else{
+        this.theta -= dx * 0.0055;
+        this.phi   = clamp(this.phi - dy*0.0045, 0.06, 1.5);
+      }
+    });
+    const up = e=>this._touches.delete(e.pointerId);
+    dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
+    dom.addEventListener('wheel', e=>{
+      e.preventDefault();
+      this.radius = clamp(this.radius * (1 + e.deltaY*0.0011), 3, 45);
+    }, {passive:false});
+  }
+  _pan(dx, dy){
+    const s = this._radius * 0.0011;
+    const right = new THREE.Vector3().setFromCylindrical(new THREE.Cylindrical(1, this._theta - Math.PI/2, 0));
+    const fwd   = new THREE.Vector3().setFromCylindrical(new THREE.Cylindrical(1, this._theta + Math.PI, 0));
+    this.target.addScaledVector(right, dx*s).addScaledVector(fwd, dy*s);
+    this.target.y = 0;
+  }
+  goTo(theta, phi, radius, target){
+    this.theta = theta; this.phi = phi; this.radius = radius;
+    if(target) this.target.copy(target);
+  }
+  snap(){ // 立即到位（无过渡）
+    this._theta = this.theta; this._phi = this.phi;
+    this._radius = this.radius; this._target.copy(this.target);
+  }
+  update(){
+    if(this.autoRotate) this.theta += 0.0022;
+    const k = 0.12;
+    this._theta  += (this.theta  - this._theta)  * k;
+    this._phi    += (this.phi    - this._phi)    * k;
+    this._radius += (this.radius - this._radius) * k;
+    this._target.lerp(this.target, k);
+    const sp = Math.sin(this._phi), cp = Math.cos(this._phi);
+    this.cam.position.set(
+      this._target.x + this._radius * sp * Math.sin(this._theta),
+      this._target.y + this._radius * cp,
+      this._target.z + this._radius * sp * Math.cos(this._theta)
+    );
+    this.cam.lookAt(this._target);
+  }
+}
+const clamp = (v,a,b)=>Math.min(b, Math.max(a, v));
+const controls = new SimpleOrbit(camera, renderer.domElement);
+
+/* ================= 程序化纹理 ================= */
+function canvasTex(draw, size=256){
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function woodTex(base, dark){
+  return canvasTex((g,s)=>{
+    g.fillStyle = base; g.fillRect(0,0,s,s);
+    const rows = 6;
+    for(let r=0;r<rows;r++){
+      const y = r*s/rows;
+      g.fillStyle = `rgba(0,0,0,${0.02 + (r%3)*0.02})`;
+      g.fillRect(0, y, s, s/rows);
+      g.strokeStyle = 'rgba(60,35,10,0.28)'; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke();
+      // 板缝错位
+      const seam = ((r*97)%s+s*0.2)%s;
+      g.beginPath(); g.moveTo(seam, y); g.lineTo(seam, y+s/rows); g.stroke();
+      // 木纹丝
+      g.strokeStyle = `rgba(90,55,20,0.10)`;
+      for(let i=0;i<3;i++){
+        const yy = y + (i+1)*s/rows/4 + ((r*31+i*53)%7)-3;
+        g.beginPath(); g.moveTo(0,yy);
+        g.bezierCurveTo(s*0.3, yy+3, s*0.6, yy-3, s, yy+1); g.stroke();
+      }
+    }
+  });
+}
+function tileTex(base, line, n=4){
+  return canvasTex((g,s)=>{
+    g.fillStyle = base; g.fillRect(0,0,s,s);
+    g.strokeStyle = line; g.lineWidth = 2;
+    for(let i=0;i<=n;i++){
+      g.beginPath(); g.moveTo(i*s/n,0); g.lineTo(i*s/n,s); g.stroke();
+      g.beginPath(); g.moveTo(0,i*s/n); g.lineTo(s,i*s/n); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++) if((i+j)%2) g.fillRect(i*s/n, j*s/n, s/n, s/n);
+  });
+}
+function marbleTex(base){
+  return canvasTex((g,s)=>{
+    g.fillStyle = base; g.fillRect(0,0,s,s);
+    g.strokeStyle = 'rgba(120,115,105,0.25)'; g.lineWidth = 1.2;
+    let seed = 7;
+    const rnd = ()=> (seed = (seed*16807)%2147483647) / 2147483647;
+    for(let i=0;i<7;i++){
+      g.beginPath();
+      let x = rnd()*s, y = 0;
+      g.moveTo(x,y);
+      while(y < s){ x += (rnd()-0.5)*46; y += 12+rnd()*22; g.lineTo(x,y); }
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(150,140,125,0.5)'; g.lineWidth = 3;
+    for(let i=0;i<=2;i++){
+      g.beginPath(); g.moveTo(0,i*s/2); g.lineTo(s,i*s/2); g.stroke();
+      g.beginPath(); g.moveTo(i*s/2,0); g.lineTo(i*s/2,s); g.stroke();
+    }
+  });
+}
+
+/* ================= 建模工具 ================= */
+let root = null;          // 当前方案的场景组
+let labelSprites = [];    // 标签
+let furnGroup = null;     // 家具组
+
+function M(color, opt={}){
+  return new THREE.MeshStandardMaterial({color, roughness:opt.rough ?? 0.85, metalness:opt.metal ?? 0, map:opt.map ?? null});
+}
+function glassM(){
+  return new THREE.MeshStandardMaterial({color:'#bcd6e2', roughness:0.1, metalness:0.1, transparent:true, opacity:0.28});
+}
+function addBox(parent, mat, w, h, d, x, y, z, {cast=true, recv=true, ry=0}={}){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y + h/2, z);
+  if(ry) m.rotation.y = ry;
+  m.castShadow = cast; m.receiveShadow = recv;
+  parent.add(m); return m;
+}
+function addCyl(parent, mat, r, h, x, y, z, {cast=true, rTop=null}={}){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop ?? r, r, h, 24), mat);
+  m.position.set(x, y + h/2, z);
+  m.castShadow = cast; m.receiveShadow = true;
+  parent.add(m); return m;
+}
+
+/* 沿 a→b 的直墙，openings: {o:中心偏移, w, sill, head, glass} */
+function wall(parent, mat, ax, az, bx, bz, t, openings=[], h=H){
+  const horiz = Math.abs(az - bz) < 1e-6;
+  const len = horiz ? Math.abs(bx - ax) : Math.abs(bz - az);
+  const dir = horiz ? Math.sign(bx - ax) : Math.sign(bz - az);
+  const seg = (o0, o1, y0, y1)=>{
+    if(o1 - o0 < 0.01 || y1 - y0 < 0.01) return;
+    const L = o1 - o0, mid = (o0 + o1) / 2;
+    const cx = horiz ? ax + dir*mid : ax;
+    const cz = horiz ? az : az + dir*mid;
+    addBox(parent, mat, horiz ? L : t, y1 - y0, horiz ? t : L, cx, y0, cz);
+  };
+  const ops = [...openings].sort((p,q)=>p.o-q.o);
+  let cur = 0;
+  for(const op of ops){
+    const o0 = op.o - op.w/2, o1 = op.o + op.w/2;
+    seg(cur, o0, 0, h);                        // 洞口前实墙
+    const sill = op.sill ?? 0, head = op.head ?? 2.1;
+    if(sill > 0.01) seg(o0, o1, 0, sill);      // 窗下墙
+    seg(o0, o1, head, h);                      // 过梁
+    if(op.glass){                              // 玻璃 + 细框
+      const L = o1 - o0, mid = (o0+o1)/2;
+      const cx = horiz ? ax + dir*mid : ax;
+      const cz = horiz ? az : az + dir*mid;
+      const gm = new THREE.Mesh(
+        new THREE.BoxGeometry(horiz?L:0.04, head-sill, horiz?0.04:L), glassM());
+      gm.position.set(cx, sill + (head-sill)/2, cz);
+      parent.add(gm);
+      const fm = M('#6a6f76', {rough:.5, metal:.4});
+      addBox(parent, fm, horiz?L:0.06, 0.05, horiz?0.06:L, cx, sill, cz, {cast:false});
+      addBox(parent, fm, horiz?L:0.06, 0.05, horiz?0.06:L, cx, head-0.05, cz, {cast:false});
+    }
+    cur = o1;
+  }
+  seg(cur, len, 0, h);
+}
+/* 阳台矮墙 + 玻璃栏板 */
+function balconyWall(parent, matWall, ax, az, bx, bz){
+  wall(parent, matWall, ax, az, bx, bz, 0.12, [], 0.95);
+  const horiz = Math.abs(az-bz) < 1e-6;
+  const len = horiz ? Math.abs(bx-ax) : Math.abs(bz-az);
+  const cx = (ax+bx)/2, cz = (az+bz)/2;
+  const g = new THREE.Mesh(new THREE.BoxGeometry(horiz?len:0.05, 1.35, horiz?0.05:len), glassM());
+  g.position.set(cx, 0.95 + 0.675, cz); parent.add(g);
+  addBox(parent, M('#8b9096',{rough:.4, metal:.5}), horiz?len:0.07, 0.05, horiz?0.07:len, cx, 2.28, cz, {cast:false});
+}
+
+/* 文字贴片标签 */
+function makeLabel(text, sub, x, z, scale=1){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(20,24,30,0.82)';
+  const r = 46;
+  g.beginPath(); g.roundRect(56, 40, 400, 176, r); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#fff'; g.font = 'bold 66px "PingFang SC", sans-serif';
+  g.textAlign = 'center'; g.fillText(text, 256, 128);
+  g.fillStyle = 'rgba(255,255,255,0.72)'; g.font = '44px "PingFang SC", sans-serif';
+  g.fillText(sub, 256, 188);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
+  sp.scale.set(1.7*scale, 0.85*scale, 1);
+  sp.position.set(x, 2.35, z);
+  sp.renderOrder = 999;
+  labelSprites.push(sp);
+  return sp;
+}
+
+/* 地板块 */
+function floorRect(parent, mat, x1, z1, x2, z2){
+  const m = addBox(parent, mat, x2-x1, 0.1, z2-z1, (x1+x2)/2, -0.1, (z1+z2)/2, {cast:false});
+  m.receiveShadow = true; return m;
+}
+
+/* ================= 家具 ================= */
+function bed(parent, p, x, z, w, len, ry=0){
+  // 床组：原点在床头中心，朝 +x 方向铺开（ry 旋转）
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; parent.add(g);
+  const frame = M(p.bedFrame);
+  addBox(g, frame, 0.12, 1.05, w, 0.06, 0, 0);                    // 床头板
+  addBox(g, frame, len, 0.22, w, 0.12 + len/2, 0.06, 0);          // 床架
+  addBox(g, M(p.bedding, {rough:.95}), len-0.1, 0.2, w-0.12, 0.14 + (len-0.1)/2, 0.28, 0); // 床垫
+  addBox(g, M(p.blanket, {rough:.95}), len*0.55, 0.1, w-0.1, len*0.42 + len*0.275, 0.44, 0); // 被子
+  const pw = Math.min(0.62, w/2 - 0.08);
+  addBox(g, M(p.pillow, {rough:.95}), 0.42, 0.14, pw, 0.42, 0.5, -w/4);  // 枕头
+  if(w > 1.3) addBox(g, M(p.pillow, {rough:.95}), 0.42, 0.14, pw, 0.42, 0.5, w/4);
+  return g;
+}
+function nightstand(parent, p, x, z){
+  addBox(parent, M(p.bedFrame), 0.45, 0.5, 0.42, x, 0, z);
+  addBox(parent, M(p.accent, {rough:.4, metal:.3}), 0.12, 0.3, 0.12, x, 0.5, z);
+  addCyl(parent, M('#f4e8cf', {rough:.6}), 0.13, 0.14, x, 0.78, z, {rTop:0.09});
+}
+function wardrobe(parent, p, x, z, w, d, ry=0){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  addBox(g, M(p.wardrobe), w, 2.35, d, 0, 0, 0);
+  const line = M(p.accent, {rough:.5});
+  const doors = Math.max(2, Math.round(w/0.55));
+  for(let i=1;i<doors;i++)
+    addBox(g, line, 0.015, 2.1, 0.02, -w/2 + i*w/doors, 0.12, d/2, {cast:false});
+  return g;
+}
+function sofa(parent, p, x, z, len, ry=0){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  const body = M(p.sofa, {rough:.95});
+  addBox(g, body, 0.9, 0.38, len, 0, 0, 0);                 // 座
+  addBox(g, body, 0.22, 0.85, len, 0.34, 0, 0);             // 背
+  addBox(g, body, 0.8, 0.6, 0.2, -0.02, 0, -len/2+0.1);     // 扶手
+  addBox(g, body, 0.8, 0.6, 0.2, -0.02, 0,  len/2-0.1);
+  const n = Math.max(2, Math.round((len-0.4)/0.62));
+  for(let i=0;i<n;i++){
+    const zz = -len/2 + 0.3 + (i+0.5) * (len-0.6)/n;
+    addBox(g, M(p.cushion, {rough:.95}), 0.55, 0.16, 0.55, -0.08, 0.38, zz);
+    addBox(g, M(i%2 ? p.cushion : p.accent, {rough:.95}), 0.1, 0.42, 0.44, 0.22, 0.42, zz);
+  }
+  return g;
+}
+function armchair(parent, p, x, z, ry=0){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  const body = M(p.cushion, {rough:.95});
+  addBox(g, body, 0.66, 0.4, 0.7, 0, 0, 0);
+  addBox(g, body, 0.18, 0.78, 0.7, 0.26, 0, 0);
+  addBox(g, body, 0.6, 0.55, 0.14, -0.03, 0, -0.31);
+  addBox(g, body, 0.6, 0.55, 0.14, -0.03, 0, 0.31);
+  return g;
+}
+function coffeeTable(parent, p, x, z){
+  addBox(parent, M(p.table, {rough:.5}), 0.95, 0.06, 0.55, x, 0.3, z);
+  addCyl(parent, M(p.accent, {rough:.5, metal:.4}), 0.04, 0.3, x-0.38, 0, z-0.18);
+  addCyl(parent, M(p.accent, {rough:.5, metal:.4}), 0.04, 0.3, x+0.38, 0, z-0.18);
+  addCyl(parent, M(p.accent, {rough:.5, metal:.4}), 0.04, 0.3, x-0.38, 0, z+0.18);
+  addCyl(parent, M(p.accent, {rough:.5, metal:.4}), 0.04, 0.3, x+0.38, 0, z+0.18);
+  addCyl(parent, M('#e8e0d0', {rough:.7}), 0.14, 0.05, x+0.15, 0.36, z);
+  addCyl(parent, M(p.accent, {rough:.6}), 0.07, 0.16, x-0.2, 0.36, z+0.05);
+}
+function diningSet(parent, p, x, z){
+  addBox(parent, M(p.table, {rough:.5}), 1.4, 0.06, 0.8, x, 0.72, z);
+  addBox(parent, M(p.table, {rough:.5}), 0.1, 0.72, 0.68, x-0.55, 0, z);
+  addBox(parent, M(p.table, {rough:.5}), 0.1, 0.72, 0.68, x+0.55, 0, z);
+  const ch = (cx, cz, ry)=>{
+    const g = new THREE.Group(); g.position.set(cx,0,cz); g.rotation.y = ry; parent.add(g);
+    addBox(g, M(p.chair, {rough:.8}), 0.42, 0.45, 0.42, 0, 0, 0);
+    addBox(g, M(p.chair, {rough:.8}), 0.42, 0.5, 0.08, 0, 0.45, -0.17);
+  };
+  ch(x-0.35, z-0.62, 0); ch(x+0.35, z-0.62, 0);
+  ch(x-0.35, z+0.62, Math.PI); ch(x+0.35, z+0.62, Math.PI);
+  addCyl(parent, M('#f4e8cf', {rough:.6}), 0.05, 0.32, x, 0.75, z);
+  addCyl(parent, M(p.accent, {rough:.6}), 0.15, 0.03, x, 0.75, z);
+}
+function tvWall(parent, p){
+  // 电视背景墙（客厅西墙内侧）+ 电视柜 + 电视
+  addBox(parent, M(p.wallAccent, {rough:.9}), 0.05, 2.6, 3.0, X.mid + 0.09, 0, 2.4, {cast:false});
+  addBox(parent, M(p.kcab, {rough:.6}), 0.4, 0.42, 2.0, X.mid + 0.32, 0, 2.4);
+  const tv = addBox(parent, M('#14161a', {rough:.3, metal:.2}), 0.05, 0.85, 1.5, X.mid + 0.15, 1.0, 2.4);
+  addBox(parent, M('#2c3844', {rough:.15, metal:.3}), 0.02, 0.72, 1.36, X.mid + 0.185, 1.06, 2.4, {cast:false});
+  addCyl(parent, M(p.accent, {rough:.6}), 0.1, 0.34, X.mid + 0.32, 0.42, 3.15);
+}
+function kitchenSet(parent, p){
+  const cab = M(p.kcab, {rough:.6}), top = M(p.counter, {rough:.35});
+  // 东侧主柜
+  addBox(parent, cab, 0.6, 0.82, 3.3, 8.62, 0, 2.92);
+  addBox(parent, top, 0.64, 0.05, 3.36, 8.62, 0.82, 2.92);
+  // 水槽 + 灶台
+  addBox(parent, M('#9aa2a8', {rough:.3, metal:.6}), 0.44, 0.03, 0.56, 8.6, 0.855, 2.15, {cast:false});
+  addBox(parent, M('#1c1e22', {rough:.4}), 0.5, 0.025, 0.62, 8.6, 0.855, 3.6, {cast:false});
+  addCyl(parent, M('#33363c', {rough:.4}), 0.09, 0.02, 8.6, 0.88, 3.44);
+  addCyl(parent, M('#33363c', {rough:.4}), 0.09, 0.02, 8.6, 0.88, 3.76);
+  // 吊柜
+  addBox(parent, cab, 0.34, 0.7, 3.2, 8.76, 1.55, 2.92);
+  // 南侧短柜
+  addBox(parent, cab, 0.85, 0.82, 0.55, 7.95, 0, 4.4);
+  addBox(parent, top, 0.9, 0.05, 0.6, 7.95, 0.82, 4.4);
+  // 冰箱
+  addBox(parent, M('#c9ced4', {rough:.35, metal:.5}), 0.65, 1.85, 0.65, 7.85, 0, 1.55);
+  addBox(parent, M('#aab1b8', {rough:.35, metal:.5}), 0.02, 1.6, 0.02, 7.7, 0.15, 1.89, {cast:false}); // 门把手（南面）
+}
+function bathSet(parent, p){
+  // 马桶（靠西墙）
+  addBox(parent, M('#f4f5f4', {rough:.4}), 0.18, 0.72, 0.42, 0.24, 0, 4.72);
+  addCyl(parent, M('#f4f5f4', {rough:.4}), 0.21, 0.4, 0.55, 0, 4.72);
+  addBox(parent, M('#e8e9e8', {rough:.4}), 0.4, 0.06, 0.44, 0.5, 0.4, 4.72, {cast:false});
+  // 浴室柜
+  addBox(parent, M(p.kcab, {rough:.6}), 0.44, 0.5, 0.52, 1.58, 0.25, 4.5);
+  addBox(parent, M('#f4f5f4', {rough:.35}), 0.5, 0.09, 0.56, 1.58, 0.75, 4.5);
+  addCyl(parent, M('#e9ebea', {rough:.3}), 0.16, 0.1, 1.58, 0.84, 4.5);
+  addBox(parent, M('#c8cdd2', {rough:.2, metal:.7}), 0.03, 0.5, 0.36, 1.82, 1.15, 4.5, {cast:false}); // 镜子（贴东墙）
+  // 淋浴区
+  addBox(parent, M('#e3e6e8', {rough:.5}), 0.9, 0.05, 0.88, 0.6, 0, 5.44, {cast:false});
+  const gp = glassM();
+  const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.95, 0.9), gp);
+  g1.position.set(1.06, 0.05+0.975, 5.44); parent.add(g1);
+  const g2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.95, 0.04), gp);
+  g2.position.set(0.79, 0.05+0.975, 5.0); parent.add(g2);
+  addCyl(parent, M('#c8cdd2', {rough:.25, metal:.8}), 0.02, 1.1, 0.2, 0.9, 5.6);
+  addBox(parent, M('#c8cdd2', {rough:.25, metal:.8}), 0.18, 0.03, 0.03, 0.28, 2.0, 5.6, {cast:false});
+}
+function plant(parent, x, z, s=1){
+  addCyl(parent, M('#8d6e5a', {rough:.9}), 0.13*s, 0.3*s, x, 0, z, {rTop:0.16*s});
+  const leaf = M('#4d7a52', {rough:.95});
+  addCyl(parent, leaf, 0.02*s, 0.5*s, x, 0.28*s, z);
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.22*s, 12, 10), leaf);
+  s1.position.set(x, 0.85*s, z); s1.scale.y = 1.25; s1.castShadow = true; parent.add(s1);
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.14*s, 10, 8), leaf);
+  s2.position.set(x+0.12*s, 0.62*s, z+0.08*s); s2.castShadow = true; parent.add(s2);
+}
+function floorLamp(parent, p, x, z){
+  addCyl(parent, M(p.accent, {rough:.5, metal:.5}), 0.14, 0.02, x, 0, z);
+  addCyl(parent, M(p.accent, {rough:.5, metal:.5}), 0.015, 1.45, x, 0.02, z);
+  addCyl(parent, M('#f6ead2', {rough:.8}), 0.16, 0.24, x, 1.45, z, {rTop:0.11});
+  const pt = new THREE.PointLight('#ffe3b0', 4, 5, 2);
+  pt.position.set(x, 1.5, z); parent.add(pt);
+}
+function curtain(parent, p, x1, x2, z, {vert=false, z1=0, z2=0, x=0}={}){
+  const mat = new THREE.MeshStandardMaterial({color:p.curtain, roughness:.95, transparent:true, opacity:.92});
+  if(vert){
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.55, z2-z1), mat);
+    m.position.set(x, 0.15+1.275, (z1+z2)/2); m.castShadow = true; parent.add(m);
+  }else{
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x2-x1, 2.55, 0.08), mat);
+    m.position.set((x1+x2)/2, 0.15+1.275, z); m.castShadow = true; parent.add(m);
+  }
+}
+function rug(parent, color, x, z, w, d, round=false){
+  const mat = M(color, {rough:.98});
+  let m;
+  if(round){
+    m = new THREE.Mesh(new THREE.CylinderGeometry(w/2, w/2, 0.025, 32), mat);
+    m.position.set(x, 0.0125, z);
+  }else{
+    m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.025, d), mat);
+    m.position.set(x, 0.0125, z);
+  }
+  m.receiveShadow = true; parent.add(m);
+}
+function desk(parent, p, x, z, w, ry=0){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  addBox(g, M(p.table, {rough:.5}), w, 0.05, 0.6, 0, 0.72, 0);
+  addBox(g, M(p.table, {rough:.5}), 0.05, 0.72, 0.56, -w/2+0.05, 0, 0);
+  addBox(g, M(p.table, {rough:.5}), 0.05, 0.72, 0.56, w/2-0.05, 0, 0);
+  addBox(g, M('#20242a', {rough:.3}), 0.34, 0.26, 0.03, 0.1, 0.8, -0.12);   // 显示器
+  addBox(g, M('#3a4048', {rough:.5}), 0.1, 0.03, 0.12, 0.1, 0.77, -0.1);
+  addCyl(g, M('#f4e8cf', {rough:.6}), 0.05, 0.2, -w/2+0.25, 0.77, -0.12);
+}
+function deskChair(parent, p, x, z, ry=0){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  addBox(g, M(p.chair, {rough:.8}), 0.44, 0.1, 0.44, 0, 0.42, 0);
+  addBox(g, M(p.chair, {rough:.8}), 0.42, 0.55, 0.09, 0, 0.52, 0.2);
+  addCyl(g, M('#4a4e55', {rough:.5, metal:.4}), 0.04, 0.42, 0, 0, 0);
+  addCyl(g, M('#4a4e55', {rough:.5, metal:.4}), 0.24, 0.03, 0, 0, 0);
+}
+function bookshelf(parent, p, x, z, w, ry=0, colorful=false){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = ry; parent.add(g);
+  const f = M(p.shelf, {rough:.7});
+  addBox(g, f, w, 2.1, 0.32, 0, 0, 0);
+  const inner = M(colorful ? '#f2ead8' : '#efe9dc', {rough:.9});
+  const books = colorful
+    ? ['#d96b52','#e8b74f','#7aa874','#5f8dbf','#b57bb0']
+    : [p.accent, '#8a7a5c', '#5c6b60', '#9a8468', p.accent];
+  for(let row=0; row<4; row++){
+    const y = 0.18 + row*0.48;
+    addBox(g, inner, w-0.12, 0.4, 0.24, 0, y, 0.02, {cast:false});
+    let bx = -w/2 + 0.14;
+    let k = row*3;
+    while(bx < w/2 - 0.2){
+      const bw = 0.05 + ((k*37)%3)*0.02;
+      const bh = 0.26 + ((k*17)%3)*0.05;
+      addBox(g, M(books[k%books.length], {rough:.9}), bw, bh, 0.18, bx, y, 0.03, {cast:false});
+      bx += bw + 0.015; k++;
+      if((k%7)===0) bx += 0.1;
+    }
+  }
+  return g;
+}
+function washer(parent, x, z){
+  addBox(parent, M('#e6e9ec', {rough:.4, metal:.2}), 0.6, 0.85, 0.6, x, 0, z);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 24), M('#31363e', {rough:.2, metal:.4}));
+  drum.rotation.x = Math.PI/2; drum.position.set(x, 0.45, z+0.3); parent.add(drum);
+}
+function shoeCabinet(parent, p){
+  addBox(parent, M(p.kcab, {rough:.6}), 0.35, 1.15, 1.0, 8.72, 0, 6.5);
+  addCyl(parent, M('#f4e8cf', {rough:.7}), 0.09, 0.12, 8.72, 1.15, 6.7, {rTop:0.06});
+  addBox(parent, M(p.cushion, {rough:.9}), 0.35, 0.42, 0.45, 8.7, 0, 5.85); // 换鞋凳
+}
+
+/* ================= 次卧的四种用途 ================= */
+function secondRoom(parent, p, type){
+  const cx = 1.7; // 房间中心 x
+  curtain(parent, p, 0.35, 3.0, 11.12);
+  if(type === 'bedroom' || type === 'guest'){
+    bed(parent, p, 1.62, 7.42, 1.5, 2.1, -Math.PI/2);   // 床头靠北墙，向南铺开
+    nightstand(parent, p, 0.5, 7.68);
+    wardrobe(parent, p, 0.5, 10.0, 1.8, 0.6, Math.PI/2);
+    if(type === 'guest'){
+      armchair(parent, p, 2.9, 10.3, -Math.PI/2 - 0.4);
+      plant(parent, 3.1, 9.3, 0.85);
+      rug(parent, p.rug, 1.7, 9.6, 1.8, 1.4);
+    }else{
+      desk(parent, p, 3.05, 9.6, 1.4, Math.PI/2);
+      deskChair(parent, p, 2.55, 9.6, Math.PI/2);
+      rug(parent, p.rug, 1.6, 9.7, 1.6, 1.3);
+    }
+  }
+  if(type === 'kids'){
+    bed(parent, p, 1.4, 7.42, 1.2, 1.95, -Math.PI/2);
+    nightstand(parent, p, 0.45, 7.68);
+    desk(parent, p, 1.15, 10.5, 1.5, Math.PI);
+    deskChair(parent, p, 1.15, 9.9, Math.PI);
+    bookshelf(parent, p, 3.15, 9.4, 1.7, -Math.PI/2, true);
+    rug(parent, '#e8c8a8', 1.6, 9.3, 1.5, 1.5, true);
+    addBox(parent, M('#d96b52', {rough:.85}), 0.5, 0.4, 0.5, 2.6, 0, 7.65); // 玩具箱
+    addBox(parent, M('#e8b74f', {rough:.85}), 0.34, 0.18, 0.34, 2.6, 0.4, 7.65);
+  }
+  if(type === 'study'){
+    desk(parent, p, 1.4, 10.35, 1.9, Math.PI);
+    deskChair(parent, p, 1.4, 9.72, Math.PI);
+    bookshelf(parent, p, 1.35, 7.58, 2.1, 0);
+    armchair(parent, p, 0.62, 9.1, Math.PI/2 + 0.5);
+    floorLamp(parent, p, 0.4, 8.35);
+    plant(parent, 3.1, 10.7, 0.9);
+    rug(parent, p.rug, 1.9, 9.3, 2.0, 1.5);
+  }
+}
+
+/* ================= 四口之家定制版（方案B）专属构件 ================= */
+function familyBed(parent, p){
+  // 1.8m 主床 + 1.2m 拼接床 = 3.0m 家庭大床，床头靠西墙
+  const g = new THREE.Group(); g.position.set(0.15, 0, 1.75); parent.add(g);
+  const frame = M(p.bedFrame);
+  addBox(g, frame, 0.14, 1.1, 3.0, 0.07, 0, 0);                    // 床头板
+  addBox(g, frame, 2.0, 0.24, 3.0, 1.14, 0, 0);                    // 地台床架
+  addBox(g, M(p.bedding, {rough:.95}), 1.9, 0.2, 1.74, 1.11, 0.26, -0.61); // 大床垫 1.8m
+  addBox(g, M(p.bedding, {rough:.95}), 1.9, 0.2, 1.14, 1.11, 0.26, 0.9);   // 拼接床垫 1.2m
+  addBox(g, M(p.blanket, {rough:.95}), 1.15, 0.1, 1.66, 1.5, 0.46, -0.61); // 大被
+  addBox(g, M('#eecfa5', {rough:.95}), 1.15, 0.1, 1.06, 1.5, 0.46, 0.9);   // 儿童被
+  addBox(g, M(p.pillow, {rough:.95}), 0.42, 0.14, 0.6, 0.5, 0.5, -1.05);   // 大人枕 ×2
+  addBox(g, M(p.pillow, {rough:.95}), 0.42, 0.14, 0.6, 0.5, 0.5, -0.2);
+  addBox(g, M('#e6b98a', {rough:.95}), 0.32, 0.11, 0.4, 0.45, 0.5, 0.62);  // 儿童枕 ×2
+  addBox(g, M('#e6b98a', {rough:.95}), 0.32, 0.11, 0.4, 0.45, 0.5, 1.18);
+  // 床头搁板 + 壁灯（代替床头柜，省出床宽）
+  addBox(parent, M(p.shelf, {rough:.6}), 0.16, 0.045, 2.6, 0.21, 1.3, 1.75, {cast:false});
+  addCyl(parent, M('#f6ead2', {rough:.7}), 0.07, 0.1, 0.2, 1.72, 0.85);
+  addCyl(parent, M('#f6ead2', {rough:.7}), 0.07, 0.1, 0.2, 1.72, 2.65);
+}
+function siemensFridge(parent, x, z){
+  // 西门子对开门冰箱 0.91×0.72×1.78
+  addBox(parent, M('#dde2e6', {rough:.3, metal:.55}), 0.72, 1.78, 0.92, x, 0, z);
+  const dark = M('#aab1b8', {rough:.35, metal:.5});
+  addBox(parent, dark, 0.02, 1.58, 0.025, x-0.37, 0.12, z, {cast:false});        // 对开门缝
+  addBox(parent, dark, 0.025, 0.9, 0.035, x-0.375, 0.55, z-0.14, {cast:false});  // 把手 ×2
+  addBox(parent, dark, 0.025, 0.9, 0.035, x-0.375, 0.55, z+0.14, {cast:false});
+}
+function robotVacuum(parent, p){
+  // 扫地机器人 + 基站，停在悬浮电视柜下方
+  addCyl(parent, M('#3a3f46', {rough:.4}), 0.17, 0.09, 3.95, 0, 3.05);
+  addCyl(parent, M(p.accent, {rough:.4}), 0.05, 0.02, 3.95, 0.09, 3.05);
+  addBox(parent, M('#e8e4dc', {rough:.5}), 0.12, 0.2, 0.3, 3.72, 0, 3.05);       // 回充基站
+}
+function scrubber(parent, x, z){
+  // 洗地机（立式）
+  addBox(parent, M('#e8e4dc', {rough:.5}), 0.3, 0.15, 0.27, x, 0, z);
+  addCyl(parent, M('#c9ced4', {rough:.4, metal:.3}), 0.028, 0.95, x, 0.15, z);
+  addBox(parent, M('#b7773f', {rough:.5}), 0.16, 0.05, 0.05, x, 1.1, z);
+}
+function tallStorage(parent, p, w, h, d, x, z, doors=2){
+  const g = addBox(parent, M(p.wardrobe, {rough:.75}), w, h, d, x, 0, z);
+  const line = M(p.accent, {rough:.5});
+  const horiz = w >= d;
+  for(let i=1;i<doors;i++){
+    if(horiz) addBox(parent, line, 0.012, h*0.9, 0.02, x - w/2 + i*w/doors, h*0.04, z + d/2, {cast:false});
+    else      addBox(parent, line, 0.02, h*0.9, 0.012, x + w/2, h*0.04, z - d/2 + i*d/doors, {cast:false});
+  }
+  return g;
+}
+function playCorner(parent, p){
+  // 客厅北窗亲子玩具角（3 岁半活动区）
+  addBox(parent, M(p.wardrobe, {rough:.8}), 1.8, 0.5, 0.4, 5.2, 0, 0.46);        // 窗下玩具矮柜
+  addBox(parent, M('#e8b74f', {rough:.85}), 0.3, 0.22, 0.3, 4.6, 0.5, 0.46);     // 收纳筐
+  addBox(parent, M('#d96b52', {rough:.85}), 0.3, 0.22, 0.3, 5.2, 0.5, 0.46);
+  addBox(parent, M('#7aa874', {rough:.85}), 0.3, 0.22, 0.3, 5.8, 0.5, 0.46);
+  rug(parent, '#f0dcc0', 5.15, 1.55, 1.7, 0, true);                              // 圆形爬爬垫
+  addCyl(parent, M(p.table, {rough:.6}), 0.36, 0.42, 5.85, 0, 1.62);             // 小圆桌
+  addCyl(parent, M('#e8b74f', {rough:.8}), 0.14, 0.26, 5.5, 0, 1.95);            // 小凳 ×2
+  addCyl(parent, M('#d96b52', {rough:.8}), 0.14, 0.26, 6.22, 0, 1.85);
+}
+function doubleDesk(parent, p){
+  // 家庭书房：西墙 2.5m 双人办公长桌（面墙）
+  const top = M(p.table, {rough:.5});
+  addBox(parent, top, 0.65, 0.05, 2.5, 0.5, 0.73, 8.95);
+  addBox(parent, top, 0.6, 0.73, 0.05, 0.48, 0, 7.73);
+  addBox(parent, top, 0.6, 0.73, 0.05, 0.48, 0, 10.17);
+  addBox(parent, top, 0.6, 0.73, 0.05, 0.48, 0, 8.95);                           // 中隔板
+  const mon = M('#20242a', {rough:.3});
+  addBox(parent, mon, 0.03, 0.34, 0.55, 0.38, 0.86, 8.32);                       // 双显示器
+  addBox(parent, mon, 0.03, 0.34, 0.55, 0.38, 0.86, 9.58);
+  addBox(parent, M('#3a4048', {rough:.5}), 0.12, 0.03, 0.34, 0.55, 0.78, 8.32);
+  addBox(parent, M('#3a4048', {rough:.5}), 0.12, 0.03, 0.34, 0.55, 0.78, 9.58);
+  deskChair(parent, p, 1.05, 8.32, Math.PI/2);
+  deskChair(parent, p, 1.05, 9.58, Math.PI/2);
+  // 桌上方双层搁板（文件收纳）
+  addBox(parent, M(p.shelf, {rough:.6}), 0.22, 0.04, 2.4, 0.24, 1.25, 8.95, {cast:false});
+  addBox(parent, M(p.shelf, {rough:.6}), 0.22, 0.04, 2.4, 0.24, 1.7, 8.95, {cast:false});
+}
+function kidsDesk(parent, p){
+  // 东墙 8 岁儿童学习桌（低一点，面墙）
+  const top = M(p.table, {rough:.5});
+  addBox(parent, top, 0.55, 0.05, 1.2, 3.12, 0.66, 8.85);
+  addBox(parent, top, 0.5, 0.66, 0.05, 3.1, 0, 8.28);
+  addBox(parent, top, 0.5, 0.66, 0.05, 3.1, 0, 9.42);
+  addBox(parent, M('#f4e8cf', {rough:.7}), 0.3, 0.22, 0.2, 3.28, 0.71, 9.15);    // 台灯座+书立
+  addCyl(parent, M('#e8b74f', {rough:.7}), 0.05, 0.3, 3.3, 0.71, 8.5);
+  deskChair(parent, p, 2.68, 8.85, -Math.PI/2);
+  addBox(parent, M(p.shelf, {rough:.6}), 0.22, 0.5, 1.1, 3.36, 1.25, 8.85, {cast:false}); // 桌上书架
+}
+function laundryZone(parent, p){
+  // 南阳台家政区：洗衣机 + 台面 + 清洁工具高柜 + 晾衣杆
+  washer(parent, 0.52, 11.86);
+  addBox(parent, M(p.counter, {rough:.4}), 0.68, 0.045, 0.66, 0.52, 0.88, 11.86); // 洗衣机台面（叠衣）
+  tallStorage(parent, p, 0.6, 2.2, 0.6, 1.16, 11.87, 1);                          // 洗地机/拖把/清洁剂高柜
+  scrubber(parent, 1.62, 11.72);                                                  // 洗地机（充电位）
+  const rod = M('#c9ced4', {rough:.35, metal:.6});
+  const r1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 10), rod);
+  r1.rotation.z = Math.PI/2; r1.position.set(2.6, 2.0, 11.7); parent.add(r1);
+  const r2 = r1.clone(); r2.position.set(2.6, 2.0, 12.05); parent.add(r2);        // 双晾衣杆
+  plant(parent, 3.12, 11.9, 0.65);
+}
+function buildFamilyFurniture(g, p){
+  /* —— 主卧：3 米家庭大床 + 东墙 2.9m 推拉门衣柜 —— */
+  familyBed(g, p);
+  wardrobe(g, p, 3.2, 1.55, 2.9, 0.55, -Math.PI/2);
+  rug(g, p.rug, 2.6, 1.75, 0.5, 2.6);
+  curtain(g, p, 0.75, 2.75, Z.n+0.18);
+  /* —— 客厅：悬浮电视柜 + 扫地机 + 玩具角 + 到顶收纳 —— */
+  addBox(g, M(p.wallAccent, {rough:.9}), 0.05, 2.6, 3.0, X.mid + 0.09, 0, 2.4, {cast:false});
+  addBox(g, M(p.kcab, {rough:.6}), 0.42, 0.4, 2.2, X.mid + 0.33, 0.28, 2.4);      // 悬浮电视柜（下留 28cm）
+  addBox(g, M('#14161a', {rough:.3, metal:.2}), 0.05, 0.85, 1.5, X.mid + 0.15, 1.0, 2.4);
+  addBox(g, M('#2c3844', {rough:.15, metal:.3}), 0.02, 0.72, 1.36, X.mid + 0.185, 1.06, 2.4, {cast:false});
+  robotVacuum(g, p);
+  tallStorage(g, p, 0.44, 2.35, 0.56, 3.83, 3.62, 1);                             // 电视墙南端到顶高柜
+  addBox(g, M(p.shelf, {rough:.7}), 0.4, 1.15, 0.55, 3.82, 0, 0.55);              // 北端绘本展示架
+  addBox(g, M('#d96b52', {rough:.85}), 0.06, 0.22, 0.16, 4.0, 0.55, 0.42, {cast:false});
+  addBox(g, M('#7aa874', {rough:.85}), 0.06, 0.22, 0.16, 4.0, 0.55, 0.62, {cast:false});
+  addBox(g, M('#e8b74f', {rough:.85}), 0.06, 0.22, 0.16, 4.0, 0.9, 0.52, {cast:false});
+  playCorner(g, p);
+  sofa(g, p, 6.82, 2.15, 2.3, 0);
+  coffeeTable(g, p, 5.3, 2.35);
+  rug(g, p.rug, 5.35, 2.35, 2.0, 2.5);
+  floorLamp(g, p, 6.85, 0.95);
+  siemensFridge(g, 6.83, 4.17);                                                   // 对开门冰箱：紧邻厨房推拉门
+  diningSet(g, p, 5.1, 5.85);
+  /* 餐边组合柜：高柜 + 台面 + 吊柜（水吧/小家电） */
+  addBox(g, M(p.kcab, {rough:.6}), 1.3, 0.85, 0.38, 6.0, 0, 6.88);
+  addBox(g, M(p.counter, {rough:.4}), 1.34, 0.04, 0.4, 6.0, 0.85, 6.88);
+  addBox(g, M('#4a4e55', {rough:.4}), 0.24, 0.3, 0.26, 5.6, 0.89, 6.88);          // 咖啡机
+  tallStorage(g, p, 0.42, 2.35, 0.4, 6.88, 6.88, 1);
+  addBox(g, M(p.wardrobe, {rough:.75}), 1.3, 0.6, 0.3, 6.0, 1.62, 6.92, {cast:false}); // 吊柜
+  curtain(g, p, 4.2, 6.4, Z.n+0.18);
+  curtain(g, p, 3.85, 5.15, Z.m2-0.18);
+  plant(g, 3.9, 1.0, 0.8);
+  plant(g, 7.0, 6.6, 1.0);
+  /* —— 玄关：到顶鞋柜（底部留空放常穿鞋）—— */
+  addBox(g, M(p.wardrobe, {rough:.75}), 0.37, 2.1, 1.05, 8.72, 0.25, 6.5);
+  addBox(g, M(p.accent, {rough:.5}), 0.012, 1.9, 0.02, 8.72, 0.35, 7.03, {cast:false});
+  addBox(g, M('#c9a87e', {rough:.8}), 0.26, 0.08, 0.1, 8.72, 0, 6.25);            // 常穿鞋
+  addBox(g, M('#8a93a3', {rough:.8}), 0.26, 0.08, 0.1, 8.72, 0, 6.7);
+  addBox(g, M(p.cushion, {rough:.9}), 0.35, 0.42, 0.45, 8.7, 0, 5.78);            // 换鞋凳
+  /* —— 走廊家政薄柜（囤货/药箱/杂物）—— */
+  tallStorage(g, p, 1.5, 2.35, 0.35, 0.95, 6.98, 3);
+  /* —— 厨房：冰箱位改电器高柜（烤箱/微波炉）—— */
+  kitchenSet2(g, p);
+  bathSet(g, p);
+  /* —— 次卧 → 家庭书房 + 学习房 —— */
+  doubleDesk(g, p);
+  kidsDesk(g, p);
+  bookshelf(g, p, 1.25, 7.58, 2.1, 0, true);                                      // 北墙绘本+藏书墙
+  rug(g, p.rug, 1.85, 9.7, 1.5, 0, true);
+  const bean = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), M(p.cushion, {rough:.95}));
+  bean.scale.y = 0.62; bean.position.set(2.75, 0.24, 10.5); bean.castShadow = true; g.add(bean); // 豆袋（小宝阅读角）
+  plant(g, 0.4, 10.75, 0.8);
+  curtain(g, p, 0.35, 3.0, 11.12);
+  /* —— 阳台 —— */
+  laundryZone(g, p);
+  addBox(g, M(p.wardrobe, {rough:.75}), 0.9, 0.9, 0.4, 7.95, 0, 0.38);            // 北阳台储物矮柜
+  plant(g, 8.68, 0.5, 0.85);
+}
+function kitchenSet2(parent, p){
+  // 与默认厨房一致，但冰箱位换成电器高柜
+  const cab = M(p.kcab, {rough:.6}), top = M(p.counter, {rough:.35});
+  addBox(parent, cab, 0.6, 0.82, 3.3, 8.62, 0, 2.92);
+  addBox(parent, top, 0.64, 0.05, 3.36, 8.62, 0.82, 2.92);
+  addBox(parent, M('#9aa2a8', {rough:.3, metal:.6}), 0.44, 0.03, 0.56, 8.6, 0.855, 2.15, {cast:false});
+  addBox(parent, M('#1c1e22', {rough:.4}), 0.5, 0.025, 0.62, 8.6, 0.855, 3.6, {cast:false});
+  addCyl(parent, M('#33363c', {rough:.4}), 0.09, 0.02, 8.6, 0.88, 3.44);
+  addCyl(parent, M('#33363c', {rough:.4}), 0.09, 0.02, 8.6, 0.88, 3.76);
+  addBox(parent, cab, 0.34, 0.7, 3.2, 8.76, 1.55, 2.92);
+  addBox(parent, cab, 0.85, 0.82, 0.55, 7.95, 0, 4.4);
+  addBox(parent, top, 0.9, 0.05, 0.6, 7.95, 0.82, 4.4);
+  // 电器高柜：嵌入烤箱 + 微波炉
+  addBox(parent, cab, 0.6, 2.2, 0.62, 7.83, 0, 1.53);
+  addBox(parent, M('#14161a', {rough:.3}), 0.5, 0.35, 0.04, 7.83, 0.85, 1.86, {cast:false});
+  addBox(parent, M('#14161a', {rough:.3}), 0.5, 0.3, 0.04, 7.83, 1.3, 1.86, {cast:false});
+}
+
+/* ================= 整体建造 ================= */
+function buildScheme(s){
+  if(root){
+    scene.remove(root);
+    root.traverse(o=>{
+      if(o.geometry) o.geometry.dispose();
+      if(o.material){
+        (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+          if(m.map) m.map.dispose(); m.dispose();
+        });
+      }
+    });
+  }
+  labelSprites = [];
+  root = new THREE.Group();
+  const p = s.p;
+
+  /* ---- 材质 ---- */
+  const wood = woodTex(p.floor, p.floorDark);
+  const woodMat = (w,d)=>{ const t = wood.clone(); t.needsUpdate = true; t.repeat.set(w/1.8, d/1.8);
+    return new THREE.MeshStandardMaterial({color:'#ffffff', map:t, roughness:.7}); };
+  const tile = tileTex(p.tile, p.tileLine);
+  const tileMat = (w,d)=>{ const t = tile.clone(); t.needsUpdate = true; t.repeat.set(w/1.2, d/1.2);
+    return new THREE.MeshStandardMaterial({color:'#ffffff', map:t, roughness:.45}); };
+  const bathT = tileTex(p.bathTile, p.bathLine);
+  const bathMat = (w,d)=>{ const t = bathT.clone(); t.needsUpdate = true; t.repeat.set(w/0.9, d/0.9);
+    return new THREE.MeshStandardMaterial({color:'#ffffff', map:t, roughness:.4}); };
+  const marb = marbleTex(p.floor);
+  const marbMat = (w,d)=>{ const t = marb.clone(); t.needsUpdate = true; t.repeat.set(w/2.4, d/2.4);
+    return new THREE.MeshStandardMaterial({color:'#ffffff', map:t, roughness:.3}); };
+  const livingFloor = s.p.marble ? marbMat : woodMat;
+  const wallMat = M(p.wall, {rough:.92});
+
+  /* ---- 地板 ---- */
+  floorRect(root, woodMat(3.55,4.06), X.w, Z.n, X.mid, Z.m1);            // 主卧
+  floorRect(root, livingFloor(3.8,7.2), X.mid, Z.n, X.kit, Z.m2);        // 客厅
+  floorRect(root, livingFloor(1.65,3.15), X.bath, Z.m1, X.mid, Z.m2);    // 过道
+  floorRect(root, livingFloor(1.9,1.25), X.w, Z.bathS, X.bath, Z.m2);    // 过道（卫生间下）
+  floorRect(root, livingFloor(1.7,2.42), X.kit, Z.kitS, X.e, Z.m2);      // 玄关
+  floorRect(root, bathMat(1.9,1.9), X.w, Z.m1, X.bath, Z.bathS);         // 卫生间
+  floorRect(root, tileMat(1.7,3.7), X.kit, Z.balcN, X.e, Z.kitS);        // 厨房
+  floorRect(root, woodMat(3.55,4.07), X.w, Z.m2, X.mid, Z.m3);           // 次卧
+  floorRect(root, tileMat(1.7,1.08), X.kit, Z.n, X.e, Z.balcN);          // 北阳台
+  floorRect(root, tileMat(3.55,1.14), X.w, Z.m3, X.mid, Z.s);            // 南阳台
+
+  /* ---- 外墙 ---- */
+  wall(root, wallMat, -0.12, Z.n, X.kit, Z.n, TE, [
+    {o:1.82, w:1.8, sill:0.9, head:2.35, glass:true},        // 主卧北窗
+    {o:5.32, w:2.0, sill:0.9, head:2.35, glass:true}         // 客厅北窗
+  ]);
+  balconyWall(root, wallMat, X.kit, Z.n-0.06, X.e+0.12, Z.n-0.06);       // 北阳台栏板
+  balconyWall(root, wallMat, X.e, Z.n-0.12, X.e, Z.balcN);
+  wall(root, wallMat, X.e, Z.balcN, X.e, Z.m2+0.12, TE, [
+    {o:1.52, w:1.4, sill:0.95, head:2.35, glass:true},       // 厨房东窗
+    {o:4.37, w:1.0, sill:0, head:2.15}                       // 入户门洞
+  ]);
+  wall(root, wallMat, X.mid-0.12, Z.m2, X.e+0.12, Z.m2, TE, [
+    {o:0.97, w:1.2, sill:0.9, head:2.35, glass:true}         // 客厅南窗
+  ]);
+  wall(root, wallMat, X.mid, Z.m2-0.12, X.mid, Z.m3, TE, []); // 南翼东墙
+  balconyWall(root, wallMat, X.mid, Z.m3, X.mid, Z.s+0.12);   // 南阳台栏板
+  balconyWall(root, wallMat, -0.12, Z.s, X.mid+0.06, Z.s);
+  wall(root, wallMat, X.w, Z.n-0.12, X.w, Z.s+0.12, TE, [
+    {o:5.12, w:0.9, sill:1.3, head:2.3, glass:true}          // 卫生间西窗
+  ]);
+  wall(root, wallMat, X.w, Z.m3, X.mid, Z.m3, TE, [
+    {o:1.65, w:2.5, sill:0.05, head:2.3, glass:true}         // 次卧-南阳台推拉门
+  ]);
+
+  /* ---- 内墙 ---- */
+  wall(root, wallMat, X.w, Z.m1, X.mid, Z.m1, TI, [{o:3.0, w:0.85}]);  // 主卧门
+  wall(root, wallMat, X.mid, Z.n-0.12, X.mid, Z.m1, TI, []);
+  wall(root, wallMat, X.bath, Z.m1, X.bath, Z.bathS, TI, []);
+  wall(root, wallMat, X.w, Z.bathS, X.bath+0.06, Z.bathS, TI, [{o:1.0, w:0.8}]); // 卫生间门
+  wall(root, wallMat, X.w, Z.m2, X.mid, Z.m2, TI, [{o:2.85, w:0.85}]);  // 次卧门
+  wall(root, wallMat, X.kit, Z.balcN, X.kit, Z.kitS, TI, [
+    {o:1.92, w:1.1, sill:0.05, head:2.2, glass:true}         // 厨房推拉门
+  ]);
+  wall(root, wallMat, X.kit, Z.kitS, X.e, Z.kitS, TI, []);
+  wall(root, wallMat, X.kit, Z.balcN, X.e, Z.balcN, TI, [
+    {o:0.85, w:1.5, sill:0.05, head:2.25, glass:true}        // 厨房-北阳台推拉门
+  ]);
+
+  /* ---- 入户门扇（闭合状态） ---- */
+  addBox(root, M(p.kcab, {rough:.55}), 0.08, 2.1, 0.95, X.e, 0, 5.45);
+  addCyl(root, M('#c9a35b', {rough:.3, metal:.7}), 0.02, 0.28, 8.98, 0.92, 5.12);
+
+  /* ---- 家具 ---- */
+  furnGroup = new THREE.Group();
+  if(s.custom){
+    buildFamilyFurniture(furnGroup, p);
+  }else{
+  const p_ = p;
+  // 主卧
+  bed(furnGroup, p_, 0.2, 1.85, 1.8, 2.15, 0);
+  nightstand(furnGroup, p_, 0.45, 0.68);
+  nightstand(furnGroup, p_, 0.45, 3.05);
+  wardrobe(furnGroup, p_, 1.25, 3.68, 2.1, 0.6, 0);
+  rug(furnGroup, p_.rug, 2.35, 1.85, 1.2, 2.3);
+  curtain(furnGroup, p_, 0.75, 2.75, Z.n+0.18);
+  plant(furnGroup, 3.2, 0.5, 0.9);
+  // 客厅
+  tvWall(furnGroup, p_);
+  sofa(furnGroup, p_, 6.82, 2.4, 2.5, 0);   // 背靠东墙，面向电视墙
+  armchair(furnGroup, p_, 6.2, 0.85, 0.6);
+  coffeeTable(furnGroup, p_, 5.35, 2.4);
+  rug(furnGroup, p_.rug, 5.4, 2.4, 2.2, 2.9);
+  floorLamp(furnGroup, p_, 6.9, 1.0);
+  diningSet(furnGroup, p_, 5.4, 5.9);
+  addBox(furnGroup, M(p_.kcab, {rough:.6}), 1.5, 0.78, 0.35, 6.05, 0, 6.88); // 餐边柜
+  addCyl(furnGroup, M(p_.accent, {rough:.6}), 0.1, 0.28, 5.7, 0.78, 6.88);
+  curtain(furnGroup, p_, 4.2, 6.4, Z.n+0.18);
+  curtain(furnGroup, p_, 3.85, 5.15, Z.m2-0.18);
+  plant(furnGroup, 4.0, 0.55, 1.1);
+  plant(furnGroup, 7.0, 6.8, 1.0);
+  shoeCabinet(furnGroup, p_);
+  // 厨房 / 卫生间
+  kitchenSet(furnGroup, p_);
+  bathSet(furnGroup, p_);
+  // 次卧（按方案用途）
+  secondRoom(furnGroup, p_, s.secondRoom);
+  // 阳台
+  washer(furnGroup, 0.6, 11.85);
+  addBox(furnGroup, M(p_.kcab, {rough:.6}), 0.6, 0.85, 0.55, 1.28, 0, 11.85);
+  addBox(furnGroup, M(p_.counter, {rough:.5}), 1.3, 0.04, 0.6, 0.92, 0.85, 11.85);
+  plant(furnGroup, 2.7, 11.9, 0.95);
+  plant(furnGroup, 3.15, 11.75, 0.7);
+  plant(furnGroup, 8.55, 0.5, 0.9);   // 北阳台
+  plant(furnGroup, 7.75, 0.45, 0.7);
+  }
+  furnGroup.visible = showFurniture;
+  root.add(furnGroup);
+
+  /* ---- 房间标签 ---- */
+  root.add(makeLabel('主卧', s.custom ? '3米家庭大床' : '14.07㎡', 1.75, 1.9));
+  root.add(makeLabel('起居室', s.custom ? '客厅+玩具角' : '36.37㎡', 5.4, 4.1));
+  root.add(makeLabel('厨房', '6.18㎡', 8.2, 2.9, 0.8));
+  root.add(makeLabel('卫生间', '3.62㎡', 0.95, 5.0, 0.72));
+  root.add(makeLabel(s.custom ? '家庭书房' : '次卧', s.custom ? '办公×2+学习桌' : '13.64㎡', 1.75, 9.3));
+  root.add(makeLabel('北阳台', '1.81㎡', 8.2, 0.55, 0.62));
+  root.add(makeLabel(s.custom ? '家政阳台' : '南阳台', s.custom ? '洗衣+晾晒' : '2.93㎡', 1.7, 11.9, 0.62));
+  root.add(makeLabel('玄关', '入户', 8.2, 6.1, 0.55));
+  labelSprites.forEach(sp=>sp.visible = showLabels);
+
+  /* ---- 指北针 ---- */
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath(); g.moveTo(64, 12); g.lineTo(50, 52); g.lineTo(64, 42); g.lineTo(78, 52); g.closePath();
+    g.fill();
+    g.font = 'bold 52px sans-serif'; g.textAlign='center';
+    g.fillText('北', 64, 112);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:t, transparent:true}));
+    sp.scale.set(1.1, 1.1, 1); sp.position.set(10.6, 1.2, 0.4);
+    root.add(sp);
+  }
+
+  scene.add(root);
+}
+
+/* ================= UI 交互 ================= */
+let showLabels = true, showFurniture = true;
+let current = 0;
+
+const schemesEl = document.getElementById('schemes');
+SCHEMES.forEach((s, i)=>{
+  const card = document.createElement('button');
+  card.className = 'scheme-card';
+  card.innerHTML = `
+    <span class="dots">
+      <i style="background:${s.p.sofa}"></i>
+      <i style="background:${s.p.floor}"></i>
+      <i style="background:${s.p.accent}"></i>
+    </span>
+    <span><div class="name">${s.name}</div><div class="tag">${s.tag}</div></span>
+    <span class="letter">${s.key}</span>`;
+  card.addEventListener('click', ()=>selectScheme(i));
+  schemesEl.appendChild(card);
+});
+
+function selectScheme(i){
+  current = i;
+  [...schemesEl.children].forEach((c, j)=>c.classList.toggle('active', j===i));
+  const s = SCHEMES[i];
+  document.getElementById('desc').innerHTML = `<b>方案 ${s.key} · ${s.name}</b><br>${s.desc}`;
+  const sw = document.getElementById('swatches');
+  sw.innerHTML = ['wall','floor','sofa','cushion','accent','kcab']
+    .map(k=>`<i style="background:${s.p[k]}" title="${k}"></i>`).join('');
+  buildScheme(s);
+}
+
+document.getElementById('v-axo').addEventListener('click', ()=>
+  controls.goTo(0.72, 0.95, 17, CENTER));
+document.getElementById('v-top').addEventListener('click', ()=>
+  controls.goTo(0, 0.08, 16, CENTER));
+document.getElementById('v-walk').addEventListener('click', ()=>
+  controls.goTo(1.1, 1.47, 3.95, new THREE.Vector3(5.0, 1.2, 4.0)));
+
+const tLabel = document.getElementById('t-label');
+tLabel.addEventListener('click', ()=>{
+  showLabels = !showLabels;
+  tLabel.classList.toggle('on', showLabels);
+  labelSprites.forEach(sp=>sp.visible = showLabels);
+});
+const tFurn = document.getElementById('t-furn');
+tFurn.addEventListener('click', ()=>{
+  showFurniture = !showFurniture;
+  tFurn.classList.toggle('on', showFurniture);
+  if(furnGroup) furnGroup.visible = showFurniture;
+});
+const tRot = document.getElementById('t-rot');
+tRot.addEventListener('click', ()=>{
+  controls.autoRotate = !controls.autoRotate;
+  tRot.classList.toggle('on', controls.autoRotate);
+});
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ================= 启动（支持 URL 参数 ?scheme=0-3&view=top/walk） ================= */
+const qs = new URLSearchParams(location.search);
+selectScheme(clamp(parseInt(qs.get('scheme') ?? '1', 10) || 0, 0, SCHEMES.length - 1));
+if(qs.get('view') === 'top')  controls.goTo(0, 0.08, 16, CENTER);
+if(qs.get('view') === 'walk') controls.goTo(1.1, 1.47, 3.95, new THREE.Vector3(5.0, 1.2, 4.0));
+controls.snap();
+renderer.setAnimationLoop(()=>{
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
